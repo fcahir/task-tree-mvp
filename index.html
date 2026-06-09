@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zoomable Task Tree MVP</title>
+    <style>
+:root {
+  --bg: #f4efe6;
+  --panel: rgba(255, 251, 245, 0.94);
+  --ink: #1f2a25;
+  --muted: #56635b;
+  --accent: #1f6f59;
+  --danger: #a53531;
+  --danger-soft: #f6d2cf;
+  --done-soft: #d6f0df;
+  --shadow: 0 18px 50px rgba(48, 41, 26, 0.14);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at top left, rgba(241, 207, 157, 0.45), transparent 24%),
+    radial-gradient(circle at bottom right, rgba(160, 200, 189, 0.35), transparent 26%),
+    var(--bg);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(34, 29, 19, 0.38);
+  backdrop-filter: blur(4px);
+  z-index: 40;
+}
+
+.overlay.visible {
+  display: flex;
+}
+
+.welcome-card,
+.panel,
+.floating-panel {
+  background: var(--panel);
+  border: 1px solid rgba(31, 42, 37, 0.1);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+}
+
+.welcome-card {
+  max-width: 560px;
+  padding: 32px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.canvas-shell {
+  min-height: 100vh;
+  padding: 14px;
+}
+
+.workspace {
+  position: relative;
+  min-height: calc(100vh - 28px);
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid rgba(31, 42, 37, 0.1);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.76), rgba(255, 255, 255, 0.72)),
+    linear-gradient(90deg, rgba(31, 42, 37, 0.04) 1px, transparent 1px),
+    linear-gradient(rgba(31, 42, 37, 0.04) 1px, transparent 1px);
+  background-size: auto, 48px 48px, 48px 48px;
+  box-shadow: var(--shadow);
+  cursor: grab;
+}
+
+.workspace.panning {
+  cursor: grabbing;
+}
+
+.connections,
+.scene {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+
+.floating-strip {
+  position: absolute;
+  top: 18px;
+  z-index: 10;
+  display: flex;
+  gap: 10px;
+}
+
+.floating-strip-left {
+  left: 18px;
+}
+
+.floating-strip-right {
+  right: 18px;
+}
+
+.workspace-caption {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  z-index: 10;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(255, 251, 245, 0.84);
+  border: 1px solid rgba(31, 42, 37, 0.08);
+  color: var(--muted);
+  backdrop-filter: blur(8px);
+}
+
+.workspace-caption strong {
+  color: var(--ink);
+}
+
+.floating-panel {
+  position: absolute;
+  top: 72px;
+  z-index: 20;
+  width: min(380px, calc(100vw - 40px));
+  padding: 18px;
+  backdrop-filter: blur(16px);
+}
+
+.floating-panel.hidden {
+  display: none;
+}
+
+.command-panel {
+  left: 18px;
+  max-height: calc(100vh - 130px);
+  overflow: auto;
+}
+
+.inspector-panel {
+  right: 18px;
+  max-height: calc(100vh - 130px);
+  overflow: auto;
+}
+
+.panel-header,
+.welcome-actions,
+.toolbar-actions,
+.button-grid {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.panel-header {
+  justify-content: space-between;
+  align-items: start;
+  margin-bottom: 16px;
+}
+
+.panel-header h2,
+.panel h3 {
+  margin: 0;
+}
+
+.panel-grid,
+#details-form {
+  display: grid;
+  gap: 14px;
+}
+
+.panel {
+  padding: 14px;
+  margin-top: 14px;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+input,
+select,
+textarea {
+  border: 1px solid rgba(31, 42, 37, 0.15);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.84);
+}
+
+.search-results {
+  max-height: 160px;
+  overflow: auto;
+  border-radius: 14px;
+  background: rgba(255, 251, 245, 0.82);
+}
+
+.search-result {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid rgba(31, 42, 37, 0.08);
+  background: transparent;
+  color: var(--ink);
+}
+
+.task-node {
+  position: absolute;
+  width: 180px;
+  min-height: 72px;
+  padding: 10px 12px;
+  border-radius: 22px;
+  border: 2px solid transparent;
+  box-shadow: 0 12px 26px rgba(31, 42, 37, 0.08);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.task-node.todo {
+  background: var(--danger-soft);
+  color: #4c1c1b;
+}
+
+.task-node.done {
+  background: var(--done-soft);
+  color: #143e28;
+}
+
+.task-node.selected {
+  border-color: #0e4b3d;
+  box-shadow: 0 18px 34px rgba(31, 42, 37, 0.16);
+}
+
+.task-node.highlight {
+  outline: 4px solid rgba(31, 111, 89, 0.22);
+}
+
+.node-word {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.node-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.node-meta,
+.task-summary,
+.summary-item {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+#app[data-zoom-tier="compact"] .node-title,
+#app[data-zoom-tier="compact"] .node-meta,
+#app[data-zoom-tier="compact"] .task-summary {
+  display: none;
+}
+
+#app[data-zoom-tier="overview"] .node-word {
+  display: none;
+}
+
+#app[data-zoom-tier="overview"] .node-meta,
+#app[data-zoom-tier="overview"] .task-summary {
+  display: none;
+}
+
+#app[data-zoom-tier="detail"] .node-word {
+  display: none;
+}
+
+.progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.bar {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(31, 42, 37, 0.08);
+  overflow: hidden;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #4f9b7f);
+}
+
+button {
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 16px;
+  background: #203c34;
+  color: #fffdf7;
+}
+
+button.ghost {
+  background: rgba(255, 251, 245, 0.84);
+  color: var(--ink);
+  border: 1px solid rgba(31, 42, 37, 0.08);
+}
+
+button.primary {
+  width: 100%;
+  margin-top: 6px;
+}
+
+button.danger {
+  background: var(--danger);
+}
+
+.summary-item {
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(31, 42, 37, 0.08);
+}
+
+.summary-item strong {
+  display: block;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+@media (max-width: 900px) {
+  .floating-panel {
+    width: min(92vw, 380px);
+  }
+
+  .workspace-caption {
+    right: 18px;
+    max-width: calc(100% - 36px);
+    flex-wrap: wrap;
+    border-radius: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .canvas-shell {
+    padding: 8px;
+  }
+
+  .workspace {
+    min-height: calc(100vh - 16px);
+    border-radius: 22px;
+  }
+
+  .floating-strip {
+    top: 12px;
+  }
+
+  .floating-strip-left {
+    left: 12px;
+  }
+
+  .floating-strip-right {
+    right: 12px;
+  }
+
+  .floating-panel {
+    top: 60px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+
+  .inspector-panel {
+    right: 12px;
+  }
+}
+
+</style>
+  </head>
+  <body>
+    <div id="app" data-zoom-tier="compact">
+      <aside id="welcome-overlay" class="overlay">
+        <div class="welcome-card">
+          <p class="eyebrow">First Run</p>
+          <h1>Visual Command Center</h1>
+          <p>Start with a large demo tree or an empty project and manage work as a zoomable task map.</p>
+          <div class="welcome-actions">
+            <button id="load-sample">Load Sample Project</button>
+            <button id="start-blank" class="ghost">Start Blank</button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="canvas-shell">
+        <div id="workspace" class="workspace">
+          <svg id="connections" class="connections"></svg>
+          <div id="scene" class="scene"></div>
+
+          <div class="floating-strip floating-strip-left">
+            <button id="toggle-command-panel" class="ghost">Controls</button>
+            <button id="reset-view" class="ghost">Reframe</button>
+          </div>
+
+          <div class="floating-strip floating-strip-right">
+            <button id="toggle-details-panel" class="ghost">Task Details</button>
+          </div>
+
+          <div class="workspace-caption">
+            <strong id="zoom-label">Wide</strong>
+            <span>Scroll to zoom. Drag the canvas to pan.</span>
+          </div>
+
+          <section id="command-panel" class="floating-panel command-panel hidden">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">Controls</p>
+                <h2>Project Controls</h2>
+              </div>
+              <button id="close-command-panel" class="ghost">Close</button>
+            </div>
+
+            <div class="toolbar-actions">
+              <button id="new-tree">New Tree</button>
+              <button id="reload-sample">Sample Tree</button>
+            </div>
+
+            <div class="panel-grid">
+              <label>
+                <span>Search</span>
+                <input id="search-input" type="search" placeholder="Find a task by title">
+              </label>
+              <div id="search-results" class="search-results"></div>
+              <label>
+                <span>Status</span>
+                <select id="status-filter">
+                  <option value="all">All</option>
+                  <option value="todo">Incomplete</option>
+                  <option value="done">Completed</option>
+                </select>
+              </label>
+              <label>
+                <span>Specialist</span>
+                <select id="specialist-filter">
+                  <option value="all">All specialists</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="panel">
+              <h3>Project Progress</h3>
+              <div id="project-progress"></div>
+            </div>
+
+            <div class="panel">
+              <h3>Specialist Progress</h3>
+              <div id="specialist-progress"></div>
+            </div>
+          </section>
+
+          <aside id="details-panel" class="floating-panel inspector-panel hidden">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">Inspector</p>
+                <h2>Task Details</h2>
+              </div>
+              <button id="close-details-panel" class="ghost">Close</button>
+            </div>
+
+            <form id="details-form">
+              <label>
+                <span>Title</span>
+                <input name="title" type="text">
+              </label>
+              <label>
+                <span>Description</span>
+                <textarea name="description" rows="4"></textarea>
+              </label>
+              <label>
+                <span>Status</span>
+                <select name="status">
+                  <option value="todo">Incomplete</option>
+                  <option value="done">Completed</option>
+                </select>
+              </label>
+              <label>
+                <span>Specialist</span>
+                <input name="specialist" type="text">
+              </label>
+              <label>
+                <span>Priority</span>
+                <select name="priority">
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </label>
+              <label>
+                <span>Due Date</span>
+                <input name="dueDate" type="date">
+              </label>
+              <label>
+                <span>Move To Parent Task</span>
+                <select name="moveParentId"></select>
+              </label>
+              <div class="button-grid">
+                <button type="button" id="add-child">Add Child</button>
+                <button type="button" id="add-sibling">Add Sibling</button>
+                <button type="button" id="add-subtree">Add Subtree</button>
+                <button type="button" id="duplicate-task">Duplicate</button>
+                <button type="button" id="toggle-collapse">Collapse / Expand</button>
+                <button type="button" id="delete-task" class="danger">Delete</button>
+              </div>
+              <button type="submit" class="primary">Save Changes</button>
+            </form>
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <script type="module">
+
+const __sampleTreeText = `# Sample Task Tree: Productivity Website MVP
+
+Legend:
+
+* [x] = completed
+
+* [ ] = not completed
+
+* Done tasks should display as green
+
+* Not done tasks should display as red
+
+* [ ] T000 Launch Zoomable Task Tree Productivity MVP
+
+  * [ ] T001 Product Strategy Specialist Subtree
+
+    * [x] T002 Define the core product promise
+    * [x] T003 Identify the primary user persona
+    * [x] T004 Identify the secondary user persona
+    * [ ] T005 Write the one-sentence positioning statement
+    * [ ] T006 Define the top three user pain points
+    * [x] T007 Decide whether the product is personal, team-based, or both
+    * [ ] T008 Define the MVP success metric
+    * [ ] T009 Create a simple pricing hypothesis
+    * [x] T010 List the strongest competing products
+    * [ ] T011 Define the unique differentiator
+  * [ ] T012 User Research Specialist Subtree
+
+    * [x] T013 Recruit five potential users for interviews
+    * [x] T014 Write interview questions
+    * [ ] T015 Conduct interview 1
+    * [ ] T016 Conduct interview 2
+    * [ ] T017 Conduct interview 3
+    * [ ] T018 Conduct interview 4
+    * [ ] T019 Conduct interview 5
+    * [x] T020 Summarize common workflow problems
+    * [ ] T021 Identify must-have task-tree behaviors
+    * [ ] T022 Identify confusing terminology to avoid
+  * [ ] T023 Information Architecture Specialist Subtree
+
+    * [x] T024 Define what counts as a task
+    * [x] T025 Define what counts as a task group
+    * [ ] T026 Define how specialist subtrees are named
+    * [ ] T027 Define max recommended tree depth
+    * [x] T028 Define task status values
+    * [ ] T029 Define task priority values
+    * [ ] T030 Define optional task metadata
+    * [x] T031 Define default sort order
+    * [ ] T032 Define task search behavior
+    * [ ] T033 Define filtering behavior
+  * [ ] T034 Canvas Experience Specialist Subtree
+
+    * [x] T035 Define pan behavior
+    * [x] T036 Define zoom behavior
+    * [ ] T037 Define default starting zoom level
+    * [ ] T038 Define how users reset the viewport
+    * [x] T039 Define how selected tasks are highlighted
+    * [ ] T040 Define how collapsed groups appear
+    * [ ] T041 Define how expanded groups appear
+    * [ ] T042 Define how large task trees remain readable
+    * [x] T043 Define empty-canvas behavior
+    * [ ] T044 Define keyboard shortcuts for navigation
+  * [ ] T045 Task Node Design Specialist Subtree
+
+    * [x] T046 Design a compact task node
+    * [x] T047 Design a detailed task node
+    * [ ] T048 Add title editing inside a task node
+    * [ ] T049 Add completion toggle inside a task node
+    * [x] T050 Add color state for completed tasks
+    * [x] T051 Add color state for incomplete tasks
+    * [ ] T052 Add overdue state styling
+    * [ ] T053 Add blocked state styling
+    * [ ] T054 Add hover state
+    * [ ] T055 Add selected state
+  * [ ] T056 Editing Workflow Specialist Subtree
+
+    * [x] T057 Add task creation from root
+    * [x] T058 Add child task creation
+    * [ ] T059 Add sibling task creation
+    * [ ] T060 Add task rename action
+    * [ ] T061 Add task delete action
+    * [ ] T062 Add task duplicate action
+    * [ ] T063 Add drag-to-reorder behavior
+    * [ ] T064 Add drag-to-move between groups
+    * [x] T065 Add undo for recent edits
+    * [ ] T066 Add redo for reverted edits
+  * [ ] T067 Specialist Subtree Management
+
+    * [x] T068 Create default specialist group templates
+    * [ ] T069 Add a product specialist template
+    * [ ] T070 Add a design specialist template
+    * [ ] T071 Add an engineering specialist template
+    * [ ] T072 Add a marketing specialist template
+    * [ ] T073 Add an operations specialist template
+    * [ ] T074 Allow custom specialist names
+    * [x] T075 Allow specialist groups to be collapsed
+    * [ ] T076 Allow specialist groups to be reassigned
+    * [ ] T077 Add group-level progress percentage
+  * [ ] T078 Task Details Panel Specialist Subtree
+
+    * [x] T079 Open task details when a node is clicked
+    * [ ] T080 Show task title in the details panel
+    * [ ] T081 Show task description in the details panel
+    * [ ] T082 Show completion status in the details panel
+    * [ ] T083 Show specialist owner in the details panel
+    * [ ] T084 Show due date in the details panel
+    * [ ] T085 Show priority in the details panel
+    * [ ] T086 Show parent task in the details panel
+    * [ ] T087 Show child task count in the details panel
+    * [x] T088 Close the details panel without losing changes
+  * [ ] T089 Progress Tracking Specialist Subtree
+
+    * [x] T090 Calculate completed task count
+    * [x] T091 Calculate incomplete task count
+    * [ ] T092 Calculate progress per specialist subtree
+    * [ ] T093 Calculate progress for the full tree
+    * [ ] T094 Add visual progress bars to groups
+    * [ ] T095 Add a global progress summary
+    * [ ] T096 Add filter for completed tasks
+    * [ ] T097 Add filter for incomplete tasks
+    * [ ] T098 Add filter for overdue tasks
+    * [ ] T099 Add filter for blocked tasks
+  * [ ] T100 Persistence and Recovery Specialist Subtree
+
+    * [x] T101 Save task title changes
+    * [x] T102 Save task completion changes
+    * [ ] T103 Save task position changes
+    * [ ] T104 Save expanded and collapsed groups
+    * [ ] T105 Save current viewport position
+    * [ ] T106 Save current zoom level
+    * [ ] T107 Restore tree after refresh
+    * [ ] T108 Add autosave indicator
+    * [ ] T109 Add conflict warning for stale edits
+    * [ ] T110 Add manual export option
+  * [ ] T111 Collaboration Specialist Subtree
+
+    * [ ] T112 Invite another user to view a tree
+    * [ ] T113 Invite another user to edit a tree
+    * [ ] T114 Show who owns each specialist subtree
+    * [ ] T115 Show when a task was last updated
+    * [ ] T116 Add comments to a task
+    * [ ] T117 Resolve comments on a task
+    * [ ] T118 Mention another user in a task comment
+    * [ ] T119 Show basic activity history
+    * [x] T120 Define read-only mode
+    * [ ] T121 Define editable mode
+  * [ ] T122 Search and Command Specialist Subtree
+
+    * [x] T123 Add search by task title
+    * [ ] T124 Add search by specialist group
+    * [ ] T125 Add search by status
+    * [ ] T126 Add command to create a new task
+    * [ ] T127 Add command to mark selected task done
+    * [ ] T128 Add command to mark selected task not done
+    * [ ] T129 Add command to collapse all groups
+    * [ ] T130 Add command to expand all groups
+    * [ ] T131 Add command to center selected task
+    * [ ] T132 Add command to jump to root task
+  * [ ] T133 Onboarding Specialist Subtree
+
+    * [x] T134 Create first-run welcome screen
+    * [ ] T135 Explain red versus green task states
+    * [ ] T136 Explain specialist subtrees
+    * [ ] T137 Explain zooming and panning
+    * [ ] T138 Explain clicking a task to edit it
+    * [ ] T139 Add a sample project tree
+    * [ ] T140 Add a blank project option
+    * [ ] T141 Add a guided first task creation step
+    * [x] T142 Add a reset demo option
+    * [ ] T143 Add onboarding completion tracking
+  * [ ] T144 Launch Readiness Specialist Subtree
+
+    * [ ] T145 Review all MVP acceptance criteria
+    * [ ] T146 Test task creation
+    * [ ] T147 Test task editing
+    * [ ] T148 Test completion toggling
+    * [ ] T149 Test zoom behavior
+    * [ ] T150 Test pan behavior
+    * [ ] T151 Test large tree performance
+    * [ ] T152 Test save and restore behavior
+    * [x] T153 Prepare product demo script
+    * [ ] T154 Publish MVP landing page`;
+
+const taskTreeModuleSource = "const sampleTreeText = globalThis.__sampleTreeText;\n\nlet idCounter = 1000;\n\nexport function createId(prefix = \"task\") {\n  idCounter += 1;\n  return `${prefix}-${idCounter}`;\n}\n\nexport function createTask(overrides = {}) {\n  return {\n    id: overrides.id ?? createId(),\n    title: overrides.title ?? \"New Task\",\n    description: overrides.description ?? \"\",\n    status: overrides.status ?? \"todo\",\n    specialist: overrides.specialist ?? \"General\",\n    priority: overrides.priority ?? \"medium\",\n    dueDate: overrides.dueDate ?? \"\",\n    parentId: overrides.parentId ?? null,\n    children: overrides.children ? [...overrides.children] : [],\n    collapsed: overrides.collapsed ?? false\n  };\n}\n\nexport function createBlankProject() {\n  const root = createTask({\n    id: \"root\",\n    title: \"New Task Tree\",\n    specialist: \"General\",\n    priority: \"high\"\n  });\n\n  return {\n    rootId: root.id,\n    tasks: {\n      [root.id]: root\n    }\n  };\n}\n\nfunction parseTaskLine(line) {\n  const match = line.match(/^(\\s*)\\* \\[(x| )\\] (.+)$/);\n  if (!match) {\n    return null;\n  }\n\n  const indent = Math.floor(match[1].length / 2);\n  const status = match[2] === \"x\" ? \"done\" : \"todo\";\n  const fullTitle = match[3].trim();\n\n  return { indent, status, fullTitle };\n}\n\nfunction specialistFromTitle(title, fallback = \"General\") {\n  if (title.includes(\"Specialist Subtree\")) {\n    return title.replace(\" Specialist Subtree\", \"\");\n  }\n\n  return fallback;\n}\n\nexport function parseSampleProject(text = sampleTreeText) {\n  const project = {\n    rootId: \"\",\n    tasks: {}\n  };\n  const stack = [];\n  let started = false;\n\n  for (const rawLine of text.split(\"\\n\")) {\n    const parsed = parseTaskLine(rawLine);\n    if (!parsed) {\n      continue;\n    }\n\n    const looksLikeTask = /^T\\d+\\b/.test(parsed.fullTitle);\n    if (!started && !looksLikeTask) {\n      continue;\n    }\n    if (!looksLikeTask) {\n      continue;\n    }\n    started = true;\n\n    while (stack.length > parsed.indent) {\n      stack.pop();\n    }\n\n    const parent = stack[stack.length - 1] ?? null;\n    const task = createTask({\n      id: parsed.fullTitle.split(\" \")[0],\n      title: parsed.fullTitle,\n      status: parsed.status,\n      specialist: parent ? project.tasks[parent.id].specialist : \"Project\",\n      parentId: parent?.id ?? null\n    });\n\n    task.specialist = specialistFromTitle(\n      task.title,\n      parent ? project.tasks[parent.id].specialist : \"Project\"\n    );\n\n    project.tasks[task.id] = task;\n\n    if (parent) {\n      project.tasks[parent.id].children.push(task.id);\n    } else {\n      project.rootId = task.id;\n    }\n\n    stack.push(task);\n  }\n\n  return project;\n}\n\nexport function cloneProject(project) {\n  return {\n    rootId: project.rootId,\n    tasks: Object.fromEntries(\n      Object.entries(project.tasks).map(([id, task]) => [id, { ...task, children: [...task.children] }])\n    )\n  };\n}\n\nexport function getTask(project, taskId) {\n  return project.tasks[taskId] ?? null;\n}\n\nexport function getDescendantIds(project, taskId) {\n  const ids = [];\n  const stack = [...(project.tasks[taskId]?.children ?? [])];\n\n  while (stack.length) {\n    const currentId = stack.pop();\n    ids.push(currentId);\n    stack.push(...project.tasks[currentId].children);\n  }\n\n  return ids;\n}\n\nexport function getProgress(project, taskId = project.rootId) {\n  const task = project.tasks[taskId];\n  let completed = task.status === \"done\" ? 1 : 0;\n  let total = 1;\n\n  for (const childId of task.children) {\n    const childProgress = getProgress(project, childId);\n    completed += childProgress.completed;\n    total += childProgress.total;\n  }\n\n  return {\n    completed,\n    total,\n    incomplete: total - completed,\n    percent: total === 0 ? 0 : Math.round((completed / total) * 100)\n  };\n}\n\nexport function getSpecialistSummaries(project) {\n  const root = project.tasks[project.rootId];\n  return root.children.map((childId) => {\n    const task = project.tasks[childId];\n    return {\n      id: task.id,\n      title: task.title,\n      specialist: task.specialist,\n      ...getProgress(project, childId)\n    };\n  });\n}\n\nexport function updateTask(project, taskId, updates) {\n  project.tasks[taskId] = { ...project.tasks[taskId], ...updates };\n  return project;\n}\n\nexport function addChildTask(project, parentId, seed = {}) {\n  const parent = project.tasks[parentId];\n  const task = createTask({\n    title: seed.title ?? \"New Child Task\",\n    status: seed.status ?? \"todo\",\n    specialist: seed.specialist ?? parent.specialist,\n    priority: seed.priority ?? \"medium\",\n    description: seed.description ?? \"\",\n    dueDate: seed.dueDate ?? \"\",\n    parentId\n  });\n\n  project.tasks[task.id] = task;\n  parent.children.push(task.id);\n  parent.collapsed = false;\n  return task.id;\n}\n\nexport function addSiblingTask(project, taskId, seed = {}) {\n  const task = project.tasks[taskId];\n  if (!task.parentId) {\n    return addChildTask(project, taskId, seed);\n  }\n\n  return addChildTask(project, task.parentId, {\n    title: seed.title ?? \"New Sibling Task\",\n    specialist: seed.specialist ?? project.tasks[task.parentId].specialist,\n    ...seed\n  });\n}\n\nexport function addSpecialistSubtree(project, title) {\n  return addChildTask(project, project.rootId, {\n    title,\n    specialist: title,\n    priority: \"high\"\n  });\n}\n\nexport function duplicateTask(project, taskId, newParentId = project.tasks[taskId].parentId) {\n  const source = project.tasks[taskId];\n  const cloneIdMap = new Map();\n\n  function duplicateSubtree(sourceId, parentId) {\n    const sourceTask = project.tasks[sourceId];\n    const duplicate = createTask({\n      title: `${sourceTask.title} (Copy)`,\n      description: sourceTask.description,\n      status: sourceTask.status,\n      specialist: sourceTask.specialist,\n      priority: sourceTask.priority,\n      dueDate: sourceTask.dueDate,\n      collapsed: sourceTask.collapsed,\n      parentId\n    });\n    cloneIdMap.set(sourceId, duplicate.id);\n    project.tasks[duplicate.id] = duplicate;\n\n    for (const childId of sourceTask.children) {\n      const duplicateChildId = duplicateSubtree(childId, duplicate.id);\n      duplicate.children.push(duplicateChildId);\n    }\n\n    return duplicate.id;\n  }\n\n  const duplicateRootId = duplicateSubtree(taskId, newParentId);\n  if (newParentId) {\n    project.tasks[newParentId].children.push(duplicateRootId);\n  }\n\n  return duplicateRootId;\n}\n\nexport function deleteTask(project, taskId) {\n  if (taskId === project.rootId) {\n    return false;\n  }\n\n  const task = project.tasks[taskId];\n  const parent = project.tasks[task.parentId];\n  parent.children = parent.children.filter((childId) => childId !== taskId);\n\n  for (const id of [taskId, ...getDescendantIds(project, taskId)]) {\n    delete project.tasks[id];\n  }\n\n  return true;\n}\n\nexport function moveTask(project, taskId, newParentId) {\n  if (taskId === project.rootId || taskId === newParentId) {\n    return false;\n  }\n\n  const newParentDescendants = new Set(getDescendantIds(project, taskId));\n  if (newParentDescendants.has(newParentId)) {\n    return false;\n  }\n\n  const task = project.tasks[taskId];\n  const oldParent = project.tasks[task.parentId];\n  oldParent.children = oldParent.children.filter((childId) => childId !== taskId);\n  project.tasks[newParentId].children.push(taskId);\n  task.parentId = newParentId;\n  if (!task.specialist || oldParent.specialist === task.specialist) {\n    task.specialist = project.tasks[newParentId].specialist;\n  }\n  return true;\n}\n\nexport function toggleCollapsed(project, taskId) {\n  const task = project.tasks[taskId];\n  task.collapsed = !task.collapsed;\n  return task.collapsed;\n}\n\nexport function revealTask(project, taskId) {\n  let current = project.tasks[taskId];\n  while (current?.parentId) {\n    current = project.tasks[current.parentId];\n    current.collapsed = false;\n  }\n}\n\nexport function searchTasks(project, query) {\n  const normalized = query.trim().toLowerCase();\n  if (!normalized) {\n    return [];\n  }\n\n  return Object.values(project.tasks)\n    .filter((task) => task.title.toLowerCase().includes(normalized))\n    .sort((left, right) => left.title.localeCompare(right.title));\n}\n\nexport function getVisibleTaskIds(project, filters = {}) {\n  const ids = [];\n  const statusFilter = filters.status ?? \"all\";\n  const specialistFilter = filters.specialist ?? \"all\";\n\n  function visit(taskId, ancestorsVisible = true) {\n    const task = project.tasks[taskId];\n    const statusMatches = statusFilter === \"all\" || task.status === statusFilter;\n    const specialistMatches = specialistFilter === \"all\" || task.specialist === specialistFilter;\n    const passes = ancestorsVisible && statusMatches && specialistMatches;\n\n    if (passes) {\n      ids.push(taskId);\n    }\n\n    if (task.collapsed) {\n      return;\n    }\n\n    for (const childId of task.children) {\n      visit(childId, ancestorsVisible);\n    }\n  }\n\n  visit(project.rootId, true);\n  return ids;\n}\n\nexport function buildLayout(project, filters = {}) {\n  const visibleSet = new Set(getVisibleTaskIds(project, filters));\n  const positions = {};\n  const nodeWidth = 180;\n  const nodeHeight = 72;\n  const horizontalGap = 230;\n  const verticalGap = 110;\n  const subtreeGap = 220;\n  let leafIndex = 0;\n\n  function place(taskId, depth) {\n    const task = project.tasks[taskId];\n    const visibleChildren = task.children.filter((childId) => visibleSet.has(childId));\n\n    if (!visibleSet.has(taskId)) {\n      for (const childId of visibleChildren) {\n        place(childId, depth + 1);\n      }\n      return null;\n    }\n\n    if (task.collapsed || visibleChildren.length === 0) {\n      const y = leafIndex * (nodeHeight + verticalGap);\n      leafIndex += 1;\n      positions[taskId] = { x: depth * (nodeWidth + horizontalGap), y };\n      return y;\n    }\n\n    const childYs = visibleChildren.map((childId) => place(childId, depth + 1)).filter((y) => y !== null);\n    const minY = Math.min(...childYs);\n    const maxY = Math.max(...childYs);\n    const y = (minY + maxY) / 2;\n    positions[taskId] = { x: depth * (nodeWidth + horizontalGap), y };\n    return y;\n  }\n\n  const root = project.tasks[project.rootId];\n  if (visibleSet.has(project.rootId)) {\n    if (root.collapsed || root.children.length === 0) {\n      place(project.rootId, 0);\n    } else {\n      const childYs = [];\n      const visibleChildren = root.children.filter((childId) => visibleSet.has(childId));\n      visibleChildren.forEach((childId, index) => {\n        const childY = place(childId, 1);\n        if (childY !== null) {\n          childYs.push(childY);\n        }\n        if (index < visibleChildren.length - 1) {\n          leafIndex += subtreeGap / (nodeHeight + verticalGap);\n        }\n      });\n\n      const minY = Math.min(...childYs);\n      const maxY = Math.max(...childYs);\n      positions[project.rootId] = { x: 0, y: (minY + maxY) / 2 };\n    }\n  } else {\n    place(project.rootId, 0);\n  }\n\n  return { positions, nodeWidth, nodeHeight };\n}\n\nexport function serializeProject(project) {\n  return JSON.stringify(project);\n}\n\nexport function deserializeProject(value) {\n  const parsed = JSON.parse(value);\n  return cloneProject(parsed);\n}\n";
+const storageModuleSource = "const STORAGE_KEY = \"zoomable-task-tree-mvp-state\";\n\nexport function saveState(state) {\n  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));\n}\n\nexport function loadState() {\n  const raw = localStorage.getItem(STORAGE_KEY);\n  return raw ? JSON.parse(raw) : null;\n}\n\nexport function clearState() {\n  localStorage.removeItem(STORAGE_KEY);\n}\n";
+const taskTreeUrl = URL.createObjectURL(new Blob([taskTreeModuleSource], { type: "text/javascript" }));
+const storageUrl = URL.createObjectURL(new Blob([storageModuleSource], { type: "text/javascript" }));
+const appModuleSource = "import {\n  addChildTask,\n  addSiblingTask,\n  addSpecialistSubtree,\n  buildLayout,\n  createBlankProject,\n  deleteTask,\n  duplicateTask,\n  getProgress,\n  getSpecialistSummaries,\n  moveTask,\n  parseSampleProject,\n  revealTask,\n  searchTasks,\n  updateTask\n} from \"${taskTreeUrl}\";\nimport { clearState, loadState, saveState } from \"${storageUrl}\";\n\nconst rootEl = document.getElementById(\"app\");\nconst overlayEl = document.getElementById(\"welcome-overlay\");\nconst workspaceEl = document.getElementById(\"workspace\");\nconst sceneEl = document.getElementById(\"scene\");\nconst connectionsEl = document.getElementById(\"connections\");\nconst formEl = document.getElementById(\"details-form\");\nconst projectProgressEl = document.getElementById(\"project-progress\");\nconst specialistProgressEl = document.getElementById(\"specialist-progress\");\nconst searchInputEl = document.getElementById(\"search-input\");\nconst searchResultsEl = document.getElementById(\"search-results\");\nconst specialistFilterEl = document.getElementById(\"specialist-filter\");\nconst statusFilterEl = document.getElementById(\"status-filter\");\nconst commandPanelEl = document.getElementById(\"command-panel\");\nconst detailsPanelEl = document.getElementById(\"details-panel\");\nconst zoomLabelEl = document.getElementById(\"zoom-label\");\n\nconst COMPACT_ZOOM = 0.58;\nconst DETAIL_ZOOM = 1.02;\n\nconst state = {\n  project: createBlankProject(),\n  selectedId: \"root\",\n  highlightId: null,\n  viewport: { x: 120, y: 120, zoom: 0.44 },\n  filters: { status: \"all\", specialist: \"all\" },\n  panels: { commandsOpen: false, detailsOpen: false },\n  firstRun: true\n};\n\nfunction getZoomTier(zoom = state.viewport.zoom) {\n  if (zoom < COMPACT_ZOOM) {\n    return \"compact\";\n  }\n  if (zoom < DETAIL_ZOOM) {\n    return \"overview\";\n  }\n  return \"detail\";\n}\n\nfunction updateZoomTier() {\n  const tier = getZoomTier();\n  rootEl.dataset.zoomTier = tier;\n  zoomLabelEl.textContent = tier === \"compact\" ? \"Wide\" : tier === \"overview\" ? \"Focused\" : \"Detail\";\n}\n\nfunction setProject(project, options = {}) {\n  state.project = project;\n  state.selectedId = options.selectedId ?? project.rootId;\n  state.highlightId = options.highlightId ?? null;\n  if (options.resetView) {\n    fitViewportToProject();\n  }\n  persist();\n  render();\n}\n\nfunction persist() {\n  saveState({\n    project: state.project,\n    selectedId: state.selectedId,\n    viewport: state.viewport,\n    filters: state.filters,\n    firstRun: state.firstRun\n  });\n}\n\nfunction hydrate() {\n  const saved = loadState();\n  if (!saved) {\n    overlayEl.classList.add(\"visible\");\n    fitViewportToProject();\n    render();\n    return;\n  }\n\n  state.project = saved.project;\n  state.selectedId = saved.selectedId ?? saved.project.rootId;\n  state.viewport = saved.viewport ?? state.viewport;\n  state.filters = saved.filters ?? state.filters;\n  state.firstRun = Boolean(saved.firstRun);\n  statusFilterEl.value = state.filters.status;\n  specialistFilterEl.value = state.filters.specialist;\n  if (!saved.viewport || saved.viewport.zoom > 0.72) {\n    fitViewportToProject();\n  }\n  overlayEl.classList.toggle(\"visible\", state.firstRun);\n  render();\n}\n\nfunction formatProgress(progress) {\n  return `${progress.completed}/${progress.total} completed (${progress.percent}%)`;\n}\n\nfunction getSummaryWord(task) {\n  const preferredSource =\n    task.specialist && ![\"Project\", \"General\"].includes(task.specialist) ? task.specialist : task.title;\n  const cleaned = preferredSource\n    .replace(/^T\\d+\\s+/, \"\")\n    .replace(/\\(Copy\\)/g, \"\")\n    .replace(/Specialist Subtree/gi, \"\")\n    .replace(/Tasks/gi, \"\")\n    .trim();\n  const word = cleaned\n    .split(/\\s+/)\n    .find((part) => part && ![\"the\", \"and\", \"for\", \"with\", \"define\", \"add\"].includes(part.toLowerCase()));\n  return word ? word.replace(/[^a-z0-9-]/gi, \"\") : \"Task\";\n}\n\nfunction setPanelVisibility(panelEl, isOpen) {\n  panelEl.classList.toggle(\"hidden\", !isOpen);\n}\n\nfunction renderPanels() {\n  setPanelVisibility(commandPanelEl, state.panels.commandsOpen);\n  setPanelVisibility(detailsPanelEl, state.panels.detailsOpen);\n}\n\nfunction renderSummaries() {\n  const progress = getProgress(state.project);\n  projectProgressEl.innerHTML = `\n    <div class=\"summary-item\">\n      <strong>${state.project.tasks[state.project.rootId].title}</strong>\n      <div class=\"progress-row\">\n        <span>${formatProgress(progress)}</span>\n        <span>${progress.incomplete} remaining</span>\n      </div>\n      <div class=\"bar\"><span style=\"width:${progress.percent}%\"></span></div>\n    </div>\n  `;\n\n  const summaries = getSpecialistSummaries(state.project);\n  specialistProgressEl.innerHTML = summaries\n    .map(\n      (summary) => `\n        <div class=\"summary-item\">\n          <strong>${summary.specialist}</strong>\n          <div class=\"progress-row\">\n            <span>${summary.completed}/${summary.total}</span>\n            <span>${summary.percent}%</span>\n          </div>\n          <div class=\"bar\"><span style=\"width:${summary.percent}%\"></span></div>\n        </div>\n      `\n    )\n    .join(\"\");\n\n  const specialists = Array.from(new Set(Object.values(state.project.tasks).map((task) => task.specialist))).sort();\n  specialistFilterEl.innerHTML = `<option value=\"all\">All specialists</option>${specialists\n    .map((specialist) => `<option value=\"${specialist}\">${specialist}</option>`)\n    .join(\"\")}`;\n  specialistFilterEl.value = state.filters.specialist;\n}\n\nfunction renderDetails() {\n  const task = state.project.tasks[state.selectedId];\n  if (!task) {\n    formEl.reset();\n    return;\n  }\n\n  formEl.title.value = task.title;\n  formEl.description.value = task.description;\n  formEl.status.value = task.status;\n  formEl.specialist.value = task.specialist;\n  formEl.priority.value = task.priority;\n  formEl.dueDate.value = task.dueDate;\n\n  const options = Object.values(state.project.tasks)\n    .filter((candidate) => candidate.id !== task.id)\n    .map((candidate) => `<option value=\"${candidate.id}\">${candidate.title}</option>`)\n    .join(\"\");\n  formEl.moveParentId.innerHTML = `<option value=\"\">Keep current parent</option>${options}`;\n}\n\nfunction renderSearchResults() {\n  const query = searchInputEl.value.trim();\n  if (!query) {\n    searchResultsEl.innerHTML = \"\";\n    return;\n  }\n\n  const matches = searchTasks(state.project, query).slice(0, 8);\n  searchResultsEl.innerHTML = matches\n    .map(\n      (task) => `<button type=\"button\" class=\"search-result\" data-task-id=\"${task.id}\">${task.title}</button>`\n    )\n    .join(\"\");\n}\n\nfunction applyTransform() {\n  const transform = `translate(${state.viewport.x}px, ${state.viewport.y}px) scale(${state.viewport.zoom})`;\n  sceneEl.style.transform = transform;\n  connectionsEl.style.transform = transform;\n  updateZoomTier();\n}\n\nfunction fitViewportToProject() {\n  const layout = buildLayout(state.project, state.filters);\n  const positions = Object.values(layout.positions);\n  const viewportRect = workspaceEl.getBoundingClientRect();\n  if (!positions.length || !viewportRect.width || !viewportRect.height) {\n    state.viewport = { x: 120, y: 120, zoom: 0.44 };\n    return;\n  }\n\n  const bounds = positions.reduce(\n    (accumulator, position) => ({\n      minX: Math.min(accumulator.minX, position.x),\n      minY: Math.min(accumulator.minY, position.y),\n      maxX: Math.max(accumulator.maxX, position.x + layout.nodeWidth),\n      maxY: Math.max(accumulator.maxY, position.y + layout.nodeHeight)\n    }),\n    { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }\n  );\n  const padding = 320;\n  const zoom = Math.max(\n    0.24,\n    Math.min(\n      0.62,\n      Math.min(\n        viewportRect.width / (bounds.maxX - bounds.minX + padding * 2),\n        viewportRect.height / (bounds.maxY - bounds.minY + padding * 2)\n      ) * 0.95\n    )\n  );\n\n  state.viewport.zoom = zoom;\n  state.viewport.x = (viewportRect.width - (bounds.maxX - bounds.minX) * zoom) / 2 - bounds.minX * zoom;\n  state.viewport.y = (viewportRect.height - (bounds.maxY - bounds.minY) * zoom) / 2 - bounds.minY * zoom;\n}\n\nfunction renderTree() {\n  const layout = buildLayout(state.project, state.filters);\n  const tasks = state.project.tasks;\n  const positions = layout.positions;\n  const visibleIds = Object.keys(positions);\n\n  sceneEl.innerHTML = visibleIds\n    .map((taskId) => {\n      const task = tasks[taskId];\n      const progress = getProgress(state.project, taskId);\n      const position = positions[taskId];\n      const isSelected = state.selectedId === taskId;\n      const isHighlighted = state.highlightId === taskId;\n      const isGroup = task.children.length > 0;\n      const statusLabel = task.status === \"done\" ? \"Completed\" : \"Incomplete\";\n      const summary = isGroup\n        ? `<div class=\"task-summary\">${progress.completed}/${progress.total} complete${task.collapsed ? \" • collapsed\" : \"\"}</div>`\n        : \"\";\n\n      return `\n        <button\n          type=\"button\"\n          class=\"task-node ${task.status} ${isSelected ? \"selected\" : \"\"} ${isHighlighted ? \"highlight\" : \"\"}\"\n          data-task-id=\"${taskId}\"\n          style=\"left:${position.x}px; top:${position.y}px\"\n        >\n          <p class=\"node-word\">${getSummaryWord(task)}</p>\n          <h3 class=\"node-title\">${task.title}</h3>\n          <div class=\"node-meta\">${task.specialist} • ${statusLabel} • ${task.priority}</div>\n          ${summary}\n        </button>\n      `;\n    })\n    .join(\"\");\n\n  connectionsEl.innerHTML = visibleIds\n    .flatMap((taskId) => {\n      const task = tasks[taskId];\n      const from = positions[taskId];\n      if (!from || task.collapsed) {\n        return [];\n      }\n\n      return task.children\n        .filter((childId) => positions[childId])\n        .map((childId) => {\n          const to = positions[childId];\n          const startX = from.x + layout.nodeWidth;\n          const startY = from.y + layout.nodeHeight / 2;\n          const endX = to.x;\n          const endY = to.y + layout.nodeHeight / 2;\n          const midX = (startX + endX) / 2;\n          const path = `M ${startX} ${startY} C ${midX} ${startY}, ${midX} ${endY}, ${endX} ${endY}`;\n          return `<path d=\"${path}\" fill=\"none\" stroke=\"rgba(31,42,37,0.22)\" stroke-width=\"3\" />`;\n        });\n    })\n    .join(\"\");\n\n  connectionsEl.setAttribute(\"width\", \"12000\");\n  connectionsEl.setAttribute(\"height\", \"12000\");\n  applyTransform();\n}\n\nfunction render() {\n  renderPanels();\n  renderSummaries();\n  renderDetails();\n  renderSearchResults();\n  renderTree();\n}\n\nfunction centerOnTask(taskId) {\n  const layout = buildLayout(state.project, state.filters);\n  const position = layout.positions[taskId];\n  if (!position) {\n    return;\n  }\n\n  const viewportRect = workspaceEl.getBoundingClientRect();\n  state.viewport.x = viewportRect.width / 2 - position.x * state.viewport.zoom - layout.nodeWidth / 2;\n  state.viewport.y = viewportRect.height / 2 - position.y * state.viewport.zoom - layout.nodeHeight / 2;\n  persist();\n  render();\n}\n\nfunction selectTask(taskId, options = {}) {\n  revealTask(state.project, taskId);\n  state.selectedId = taskId;\n  state.highlightId = options.highlight ? taskId : null;\n  if (options.openDetails ?? true) {\n    state.panels.detailsOpen = true;\n  }\n  persist();\n  render();\n  if (options.center) {\n    centerOnTask(taskId);\n  }\n}\n\nfunction loadSample() {\n  state.firstRun = false;\n  overlayEl.classList.remove(\"visible\");\n  state.panels.commandsOpen = false;\n  state.panels.detailsOpen = false;\n  setProject(parseSampleProject(), { selectedId: \"T000\", resetView: true });\n}\n\nfunction loadBlank() {\n  state.firstRun = false;\n  overlayEl.classList.remove(\"visible\");\n  state.panels.commandsOpen = false;\n  state.panels.detailsOpen = false;\n  clearState();\n  setProject(createBlankProject(), { selectedId: \"root\", resetView: true });\n}\n\ndocument.getElementById(\"load-sample\").addEventListener(\"click\", loadSample);\ndocument.getElementById(\"reload-sample\").addEventListener(\"click\", loadSample);\ndocument.getElementById(\"start-blank\").addEventListener(\"click\", loadBlank);\ndocument.getElementById(\"new-tree\").addEventListener(\"click\", loadBlank);\ndocument.getElementById(\"reset-view\").addEventListener(\"click\", () => {\n  fitViewportToProject();\n  persist();\n  render();\n});\ndocument.getElementById(\"toggle-command-panel\").addEventListener(\"click\", () => {\n  state.panels.commandsOpen = !state.panels.commandsOpen;\n  renderPanels();\n});\ndocument.getElementById(\"close-command-panel\").addEventListener(\"click\", () => {\n  state.panels.commandsOpen = false;\n  renderPanels();\n});\ndocument.getElementById(\"toggle-details-panel\").addEventListener(\"click\", () => {\n  state.panels.detailsOpen = !state.panels.detailsOpen;\n  renderPanels();\n});\ndocument.getElementById(\"close-details-panel\").addEventListener(\"click\", () => {\n  state.panels.detailsOpen = false;\n  renderPanels();\n});\n\nsearchInputEl.addEventListener(\"input\", renderSearchResults);\nsearchResultsEl.addEventListener(\"click\", (event) => {\n  const button = event.target.closest(\"[data-task-id]\");\n  if (!button) {\n    return;\n  }\n  state.panels.commandsOpen = true;\n  selectTask(button.dataset.taskId, { center: true, highlight: true, openDetails: true });\n});\n\nstatusFilterEl.addEventListener(\"change\", () => {\n  state.filters.status = statusFilterEl.value;\n  persist();\n  render();\n});\n\nspecialistFilterEl.addEventListener(\"change\", () => {\n  state.filters.specialist = specialistFilterEl.value;\n  persist();\n  render();\n});\n\nsceneEl.addEventListener(\"click\", (event) => {\n  const node = event.target.closest(\"[data-task-id]\");\n  if (!node) {\n    return;\n  }\n  selectTask(node.dataset.taskId);\n});\n\nformEl.addEventListener(\"submit\", (event) => {\n  event.preventDefault();\n  const task = state.project.tasks[state.selectedId];\n  updateTask(state.project, task.id, {\n    title: formEl.title.value.trim() || task.title,\n    description: formEl.description.value.trim(),\n    status: formEl.status.value,\n    specialist: formEl.specialist.value.trim() || \"General\",\n    priority: formEl.priority.value,\n    dueDate: formEl.dueDate.value\n  });\n  if (formEl.moveParentId.value) {\n    moveTask(state.project, task.id, formEl.moveParentId.value);\n  }\n  persist();\n  render();\n});\n\ndocument.getElementById(\"add-child\").addEventListener(\"click\", () => {\n  const newId = addChildTask(state.project, state.selectedId);\n  selectTask(newId, { center: true });\n});\n\ndocument.getElementById(\"add-sibling\").addEventListener(\"click\", () => {\n  const newId = addSiblingTask(state.project, state.selectedId);\n  selectTask(newId, { center: true });\n});\n\ndocument.getElementById(\"add-subtree\").addEventListener(\"click\", () => {\n  const title = window.prompt(\"Name the specialist subtree\", \"New Specialist Subtree\");\n  if (!title) {\n    return;\n  }\n  const newId = addSpecialistSubtree(state.project, title);\n  selectTask(newId, { center: true });\n});\n\ndocument.getElementById(\"duplicate-task\").addEventListener(\"click\", () => {\n  const newId = duplicateTask(state.project, state.selectedId);\n  selectTask(newId, { center: true });\n});\n\ndocument.getElementById(\"delete-task\").addEventListener(\"click\", () => {\n  if (state.selectedId === state.project.rootId) {\n    return;\n  }\n  const fallbackId = state.project.tasks[state.selectedId].parentId;\n  deleteTask(state.project, state.selectedId);\n  selectTask(fallbackId, { openDetails: true });\n});\n\ndocument.getElementById(\"toggle-collapse\").addEventListener(\"click\", () => {\n  const task = state.project.tasks[state.selectedId];\n  task.collapsed = !task.collapsed;\n  persist();\n  render();\n});\n\nlet panState = null;\nworkspaceEl.addEventListener(\"pointerdown\", (event) => {\n  if (event.target.closest(\".task-node\") || event.target.closest(\".floating-panel\") || event.target.closest(\".floating-strip\")) {\n    return;\n  }\n  panState = { x: event.clientX, y: event.clientY, startX: state.viewport.x, startY: state.viewport.y };\n  workspaceEl.classList.add(\"panning\");\n});\n\nwindow.addEventListener(\"pointermove\", (event) => {\n  if (!panState) {\n    return;\n  }\n  state.viewport.x = panState.startX + (event.clientX - panState.x);\n  state.viewport.y = panState.startY + (event.clientY - panState.y);\n  applyTransform();\n});\n\nwindow.addEventListener(\"pointerup\", () => {\n  if (!panState) {\n    return;\n  }\n  panState = null;\n  workspaceEl.classList.remove(\"panning\");\n  persist();\n});\n\nworkspaceEl.addEventListener(\n  \"wheel\",\n  (event) => {\n    event.preventDefault();\n    const rect = workspaceEl.getBoundingClientRect();\n    const pointerX = event.clientX - rect.left;\n    const pointerY = event.clientY - rect.top;\n    const worldX = (pointerX - state.viewport.x) / state.viewport.zoom;\n    const worldY = (pointerY - state.viewport.y) / state.viewport.zoom;\n    const zoomFactor = Math.exp(-event.deltaY * 0.0015);\n    const nextZoom = Math.max(0.24, Math.min(2.3, state.viewport.zoom * zoomFactor));\n\n    state.viewport.x = pointerX - worldX * nextZoom;\n    state.viewport.y = pointerY - worldY * nextZoom;\n    state.viewport.zoom = nextZoom;\n    persist();\n    applyTransform();\n  },\n  { passive: false }\n);\n\nwindow.addEventListener(\"resize\", () => {\n  if (state.viewport.zoom <= COMPACT_ZOOM) {\n    fitViewportToProject();\n    persist();\n    render();\n  }\n});\n\nhydrate();\n".replace("${taskTreeUrl}", taskTreeUrl).replace("${storageUrl}", storageUrl);
+globalThis.__sampleTreeText = __sampleTreeText;
+const appUrl = URL.createObjectURL(new Blob([appModuleSource], { type: "text/javascript" }));
+import(appUrl);
+
+</script>
+  </body>
+  </html>
